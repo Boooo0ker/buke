@@ -1,0 +1,363 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model EditorialTask {
+  id                         String                 @id
+  createdAt                  DateTime
+  updatedAt                  DateTime
+  status                     String
+  workflowMode               String
+  generationMode             String
+  rawMaterial                String
+  currentTitle               String?
+  currentVersion             Int                    @default(0)
+  revisionCount              Int                    @default(0)
+  publicationReadiness       String
+  requiresManualVerification Boolean                @default(true)
+  blockedReason              String?
+  freshnessCheckEnabled      Boolean                @default(false)
+  freshnessWindowHours       Int                    @default(48)
+  feedbackStatus             String                 @default("none")
+  knowledgeBaseStatus        String                 @default("not_saved")
+  editorFeedbackJson         String                 @default("[]")
+  styleTagsJson              String                 @default("[]")
+  knowledgeTagsJson          String                 @default("[]")
+  performanceMetricsJson     String?
+  snapshotJson               String
+  isArchived                 Boolean                @default(false)
+  archivedAt                 DateTime?
+  workflowRunCount           Int                    @default(0)
+  hermesStyleEnabled         Boolean                @default(false)
+  hermesLastContextJson      String?
+  hermesLastRetrievedAt      DateTime?
+  sourceDocuments            SavedSourceDocument[]
+  workflowRuns               WorkflowRun[]
+  articleVersions            ArticleVersion[]
+  dataCheckReports           SavedDataCheckReport[]
+  revisionThreads            RevisionThread[]
+  researchSessions           ResearchSession[]
+  externalSourceCandidates   SavedExternalSourceCandidate[]
+  hermesSyncRecords          HermesSyncRecord[]
+  topicCandidates            SavedTopicCandidate[]
+}
+
+model SavedSourceDocument {
+  id                         String        @id
+  taskId                     String
+  title                      String
+  sourceType                 String
+  publisher                  String
+  publishedAt                DateTime?
+  url                        String?
+  content                    String
+  externallyFetched          Boolean       @default(false)
+  externalVerificationStatus String        @default("not_performed")
+  note                       String
+  createdAt                  DateTime      @default(now())
+  task                       EditorialTask @relation(fields: [taskId], references: [id])
+
+  @@index([taskId])
+}
+
+model WorkflowRun {
+  id               String                 @id
+  taskId           String
+  workflowMode     String
+  passMode         String
+  generationMode   String
+  status           String
+  startedAt        DateTime
+  finishedAt       DateTime?
+  errorMessage     String?
+  blockedReason    String?
+  runSnapshotJson  String?
+  task             EditorialTask          @relation(fields: [taskId], references: [id])
+  agentRuns        SavedAgentRun[]
+  articleVersions  ArticleVersion[]
+  dataCheckReports SavedDataCheckReport[]
+
+  @@index([taskId])
+}
+
+model SavedAgentRun {
+  id            String      @id
+  workflowRunId String
+  agentId       String
+  status        String
+  executionType String
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  durationMs    Int?
+  summary       String
+  outputJson    String
+  errorMessage  String?
+  workflowRun   WorkflowRun @relation(fields: [workflowRunId], references: [id])
+
+  @@unique([workflowRunId, agentId])
+  @@index([workflowRunId])
+}
+
+model ArticleVersion {
+  id                    String                 @id
+  taskId                String
+  workflowRunId         String?
+  versionNumber         Int
+  title                 String
+  lead                  String
+  outlineJson           String
+  body                  String
+  conclusion            String
+  writingNotesJson      String
+  factualWarningsJson   String
+  generatedBy           String
+  generationModel       String?
+  isCurrent             Boolean                @default(true)
+  parentVersionId       String?
+  createdFrom           String                 @default("initial_workflow")
+  revisionThreadId      String?
+  revisionInstruction   String?
+  changeSummaryJson     String                 @default("[]")
+  modifiedSectionsJson  String                 @default("[]")
+  verificationStatus    String                 @default("not_checked")
+  riskLevel             String                 @default("unknown")
+  hermesContextUsed     Boolean                @default(false)
+  hermesStyleContextJson String?
+  hermesContextRetrievedAt DateTime?
+  hermesSyncStatus      String                 @default("not_synced")
+  isFinalApprovedVersion Boolean               @default(false)
+  approvedAt            DateTime?
+  adoptionReason        String?
+  createdAt             DateTime               @default(now())
+  task                  EditorialTask          @relation(fields: [taskId], references: [id])
+  workflowRun           WorkflowRun?           @relation(fields: [workflowRunId], references: [id])
+  parentVersion         ArticleVersion?        @relation("VersionParent", fields: [parentVersionId], references: [id])
+  childVersions         ArticleVersion[]       @relation("VersionParent")
+  baseRevisionThreads   RevisionThread[]       @relation("BaseVersionThreads")
+  revisionThread        RevisionThread?        @relation("ThreadGeneratedVersions", fields: [revisionThreadId], references: [id])
+  linkedMessages        RevisionMessage[]
+  dataCheckReports      SavedDataCheckReport[]
+  hermesSyncRecords     HermesSyncRecord[]
+
+  @@unique([taskId, versionNumber])
+  @@index([workflowRunId])
+  @@index([parentVersionId])
+  @@index([revisionThreadId])
+}
+
+model HermesSyncRecord {
+  id                  String        @id
+  taskId              String
+  versionId           String
+  syncType            String
+  status              String
+  payloadHash         String
+  requestSummaryJson  String
+  responseSummaryJson String?
+  errorMessage        String?
+  createdAt           DateTime      @default(now())
+  syncedAt            DateTime?
+  task                EditorialTask @relation(fields: [taskId], references: [id])
+  version             ArticleVersion @relation(fields: [versionId], references: [id])
+
+  @@unique([versionId, syncType, payloadHash])
+  @@index([taskId])
+  @@index([versionId])
+}
+
+model SavedDataCheckReport {
+  id                            String          @id
+  taskId                        String
+  workflowRunId                 String?
+  articleVersionId              String?
+  checkedAt                     DateTime
+  checkerType                   String
+  overallRiskLevel              String
+  publicationRecommendation     String
+  publicationReadiness          String
+  sourceTextCheckPassed         Boolean
+  requiresManualVerification    Boolean
+  externalVerificationPerformed Boolean         @default(false)
+  freshnessCheckEnabled         Boolean
+  freshnessCheckResult          String
+  supportedClaimsCount          Int
+  riskyClaimsCount              Int
+  blockedClaimsCount            Int
+  staleCoreDataCount            Int
+  reportJson                    String
+  createdAt                     DateTime        @default(now())
+  task                          EditorialTask   @relation(fields: [taskId], references: [id])
+  workflowRun                   WorkflowRun?    @relation(fields: [workflowRunId], references: [id])
+  articleVersion                ArticleVersion? @relation(fields: [articleVersionId], references: [id])
+
+  @@index([taskId])
+  @@index([workflowRunId])
+  @@index([articleVersionId])
+}
+
+model RevisionThread {
+  id                String            @id
+  taskId            String
+  baseVersionId     String
+  title             String
+  status            String            @default("active")
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime
+  task              EditorialTask     @relation(fields: [taskId], references: [id])
+  baseVersion       ArticleVersion    @relation("BaseVersionThreads", fields: [baseVersionId], references: [id])
+  messages          RevisionMessage[]
+  generatedVersions ArticleVersion[]  @relation("ThreadGeneratedVersions")
+
+  @@index([taskId])
+  @@index([baseVersionId])
+}
+
+model RevisionMessage {
+  id                     String          @id
+  threadId               String
+  role                   String
+  action                 String
+  content                String
+  metadataJson           String?
+  linkedArticleVersionId String?
+  createdAt              DateTime        @default(now())
+  thread                 RevisionThread  @relation(fields: [threadId], references: [id])
+  linkedArticleVersion   ArticleVersion? @relation(fields: [linkedArticleVersionId], references: [id])
+
+  @@index([threadId])
+  @@index([linkedArticleVersionId])
+}
+
+model ResearchSession {
+  id              String                      @id
+  taskId          String
+  triggeredBy     String
+  status          String                      @default("searching")
+  provider        String
+  queryPlanJson   String
+  gapsJson        String
+  resultSummary   String?
+  errorMessage    String?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  task            EditorialTask               @relation(fields: [taskId], references: [id])
+  candidates      SavedExternalSourceCandidate[]
+
+  @@index([taskId])
+}
+
+model SavedExternalSourceCandidate {
+  id                        String           @id
+  sessionId                 String
+  taskId                    String
+  gapId                     String?
+  title                     String
+  publisher                 String
+  url                       String
+  domain                    String
+  publishedAt               DateTime?
+  retrievedAt               DateTime
+  sourceType                String
+  reliabilityTier           String
+  reliabilityReason         String
+  rawContent                String
+  evidenceSnippetsJson      String
+  supportedGapIdsJson       String
+  recommendedForAdoption    Boolean          @default(false)
+  adopted                   Boolean          @default(false)
+  adoptionReason            String?
+  externalRetrievalStatus   String
+  createdAt                 DateTime         @default(now())
+  session                   ResearchSession  @relation(fields: [sessionId], references: [id])
+  task                      EditorialTask    @relation(fields: [taskId], references: [id])
+
+  @@index([sessionId])
+  @@index([taskId])
+  @@index([adopted])
+}
+
+model TopicScanSession {
+  id                     String                @id
+  status                 String
+  provider               String
+  timeWindowHours        Int
+  categoriesJson         String
+  queryPlanJson          String
+  startedAt              DateTime
+  completedAt            DateTime?
+  totalRawResults        Int                   @default(0)
+  deduplicatedTopicCount Int                   @default(0)
+  errorMessage           String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  topicCandidates        SavedTopicCandidate[]
+
+  @@index([status])
+  @@index([startedAt])
+}
+
+model SavedTopicCandidate {
+  id                           String              @id
+  scanSessionId                String
+  eventClusterKey              String
+  category                     String
+  status                       String
+  headline                     String
+  eventSummary                 String
+  companiesMentionedJson       String
+  productsOrTechnologiesJson   String
+  primarySourceId              String?
+  bestSourceTier               String
+  publishedAt                  DateTime?
+  scoreTotal                   Int
+  scoreBreakdownJson           String
+  recommendedAngle             String
+  proposedTitlesJson           String
+  platformSuitabilityJson      String
+  factsAvailableJson           String
+  informationGapsJson          String
+  riskWarningsJson             String
+  relatedArticleTaskId         String?
+  createdAt                    DateTime            @default(now())
+  updatedAt                    DateTime            @updatedAt
+  scanSession                  TopicScanSession    @relation(fields: [scanSessionId], references: [id])
+  relatedArticleTask           EditorialTask?      @relation(fields: [relatedArticleTaskId], references: [id])
+  sources                      SavedTopicSource[]
+
+  @@index([scanSessionId])
+  @@index([category])
+  @@index([status])
+  @@index([bestSourceTier])
+  @@index([scoreTotal])
+  @@index([publishedAt])
+  @@index([relatedArticleTaskId])
+}
+
+model SavedTopicSource {
+  id                        String              @id
+  topicCandidateId          String
+  title                     String
+  publisher                 String
+  url                       String
+  domain                    String
+  publishedAt               DateTime?
+  retrievedAt               DateTime
+  rawContent                String
+  evidenceSnippetsJson      String
+  sourceType                String
+  sourceTier                String
+  tierReason                String
+  isPrimarySource           Boolean
+  canSupportArticleCreation Boolean
+  createdAt                 DateTime            @default(now())
+  topicCandidate            SavedTopicCandidate @relation(fields: [topicCandidateId], references: [id])
+
+  @@index([topicCandidateId])
+  @@index([sourceTier])
+  @@index([url])
+}
